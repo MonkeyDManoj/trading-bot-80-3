@@ -1,0 +1,59 @@
+{
+    "bot_name": "ICT_Master_Bot",
+    "strategies": [
+        "SilverBullet",
+        "LunchtimeMacro"
+    ],
+    "assets": [
+        "EURUSD",
+        "NAS100",
+        "XAUUSD"
+    ],
+    "sessions": {
+        "NY_Killzone": "07:00-10:00",
+        "Lunch_Macro": "11:30-13:30",
+        "Friday_Cutoff": "13:00"
+    },
+    "risk_management": {
+        "per_trade_risk": 0.01,
+        "daily_drawdown_cap": 0.05,
+        "total_drawdown_cap": 0.1,
+        "consistency_rule": 0.25
+    },
+    "trade_management": {
+        "partials": {
+            "50_percent": "1R",
+            "25_percent": "2R"
+        },
+        "breakeven": "after 1R",
+        "timeout": "120m"
+    },
+    "withdrawals": {
+        "step_size": 500,
+        "auto_trigger": true
+    },
+    "scaling_plan": {
+        "model": "SureLeverage",
+        "increase_factor": 1.25
+    },
+    "validator": {
+        "enabled": true,
+        "model_file": "validator_gbt_v1.pkl",
+        "mode": "strict",
+        "features": [
+            "ATR",
+            "session",
+            "htf_bias",
+            "liq_sweep",
+            "fvg_ob",
+            "spread",
+            "rr_ratio"
+        ],
+        "logging": true
+    },
+    "execution": {
+        "platform": "TradeLocker",
+        "slippage_control": true,
+        "commission_model": "broker_default"
+    }
+}

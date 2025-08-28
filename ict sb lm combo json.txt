@@ -1,0 +1,164 @@
+{
+  "mode": "COMBO_SB_LM",
+  "assets": [
+    {"symbol": "EURUSD", "enabled": true},
+    {"symbol": "NAS100", "enabled": true},
+    {"symbol": "XAUUSD", "enabled": true}
+  ],
+
+  "sessions": {
+    "timezone": "Exchange/Instrument",
+    "ny_killzone": {"start": "07:00", "end": "10:00", "enabled": true},
+    "lunch_macro": {"start": "11:30", "end": "13:30", "enabled": true},
+    "fri_cutoff": {"time": "13:00", "enabled": true}
+  },
+
+  "news_filter": {
+    "policy": "avoid",                       // best in our stress tests
+    "impact": ["high"],                      // red-flag only
+    "buffer_minutes": 30,                    // no entries ±30m around a high-impact event
+    "close_exposure_minutes": 10,            // flatten if still in setup 10m before event
+    "source": "calendar_adapter"             // plug your econ calendar here
+  },
+
+  "commission_model": {
+    "mode": "spread_equivalent",             // tougher & more realistic
+    "spread_add_bps": 0,                     // let your broker adapter add live spread
+    "per_trade_fixed_usd": 0
+  },
+
+  "risk_engine": {
+    "daily_risk_cap": 0.02,                  // 2% of equity per day across both modules
+    "daily_dd_hard_stop": 0.05,              // prop guard (flat at -5% day)
+    "total_dd_hard_stop": 0.10,              // prop guard (flat at -10% total)
+    "risk_split": {"SB": 0.5, "LM": 0.5},    // each module gets half of daily budget
+    "max_concurrent_positions": 3,
+    "per_trade_risk_fraction": "auto",       // engine = (module_budget / #signals_today)
+    "cooldown_after_dd_hit_minutes": 60
+  },
+
+  "withdrawals": {
+    "step_usd": 500,                         // withdraw every $500 “uptrade” gain
+    "enable_auto_withdraw": true,
+    "track_uptrade_equity": true
+  },
+
+  "scaling_plan": {
+    "scheme": "sure_leverage",
+    "milestone_fraction_of_allocation": 0.10,  // scale when uptrade grows by +10% of allocation
+    "scale_factor": 1.25,
+    "max_scales_per_quarter": 6
+  },
+
+  "partials_and_exits": {
+    "global_breakeven_lock": {"enable": true, "trigger_r_multiple": 1.0},
+    "global_partial_1": {"enable": true, "at_r_multiple": 1.0, "close_fraction": 0.50},
+    "global_partial_2": {"enable": true, "at_r_multiple": 1.5, "close_fraction": 0.25},
+    "final_take_profit": {"enable": true, "at_r_multiple": 2.0},
+    "time_stop_minutes": 120,                 // kill stale positions after 2h
+    "session_close_flatten": true
+  },
+
+  "validation_stack": {
+    "htf_bias": {
+      "daily_bias_source": "previous_day_displacement",
+      "require_daily_displacement_in_setup_direction": true
+    },
+    "structure": {
+      "h1_market_structure": "in_trend_or_range_ok",     // allow both; downstream filters decide
+      "m15_breaker_change_of_character": {"require": true}
+    },
+    "liquidity_context": {
+      "external_liquidity_targets": ["daily_high", "daily_low", "asian_range_extremes"],
+      "internal_liquidity": ["equal_highs", "equal_lows", "resting_1m_3m_pivot_liquidity"]
+    },
+    "time_price": {
+      "killzone_alignment_required": true,
+      "midnight_open_reference": {"enable": true, "use_displacement_from_midnight": true}
+    }
+  },
+
+  "module_SB": {
+    "entry": {
+      "fvg": {
+        "timeframe": "M1-M5",
+        "min_size_ticks": 2,
+        "max_size_ticks": 20,
+        "must_be_in_displacement_leg": true
+      },
+      "order_block": {
+        "timeframe": "M5-M15",
+        "type": "last_down_for_up || last_up_for_down",
+        "mitigation_rule": "first_touch_only",
+        "invalid_on_full_body_close_through": true
+      },
+      "liquidity_sweep_precondition": true,           // sweep of a local/int. swing just before entry
+      "displacement_confirmation": {"impulse_body_ratio_min": 0.6}
+    },
+    "filters": {
+      "direction": "with_daily_bias",
+      "avoid_news_window": true,
+      "session": "ny_killzone"
+    },
+    "stops_targets": {
+      "stop_anchor": "beyond_ob_or_fvg",
+      "tp_plan": "partials_and_exits"                 // defer to global partials
+    }
+  },
+
+  "module_LM": {
+    "entry": {
+      "lunch_macro_window": "11:30-13:30",
+      "setup_types": ["mean_reversion_to_midpoint", "continuation_from_midpoint_break"],
+      "reference_levels": ["session_midpoint", "midnight_open", "ib_high_low"],
+      "fvg_or_breaker_confirmation": true
+    },
+    "filters": {
+      "direction": "with_h1_structure",
+      "avoid_news_window": true,
+      "session": "lunch_macro"
+    },
+    "stops_targets": {
+      "stop_anchor": "beyond_reference_level_or_breaker",
+      "tp_plan": "partials_and_exits"
+    }
+  },
+
+  "asset_overrides": {
+    "XAUUSD": {
+      "risk_multiplier": 0.8,              // slightly reduce per-trade risk on Gold
+      "min_fvg_ticks": 5                   // gold’s noise floor
+    },
+    "NAS100": {
+      "risk_multiplier": 0.9,
+      "session_extension_minutes": 30
+    }
+  },
+
+  "consistency_rule": {
+    "max_single_day_profit_share": 0.25,   // compliance check for 25% rule
+    "auto_scale_down_on_violation": true,  // reduce next-day budget to keep within rule
+    "report_daily": true
+  },
+
+  "correlation_guard": {
+    "group_sets": [
+      {"name": "USD_FX", "symbols": ["EURUSD"], "max_open": 1},
+      {"name": "RISK_ON", "symbols": ["NAS100", "XAUUSD"], "max_open": 2}
+    ],
+    "min_time_gap_minutes_same_group": 15
+  },
+
+  "execution": {
+    "slippage_model": "broker_adapter",
+    "max_spread_multiple_of_atr1m": 0.25,
+    "cancel_if_spread_exceeds": true,
+    "limit_to_market_failover_ms": 400
+  },
+
+  "telemetry": {
+    "log_setups": true,
+    "snapshots": ["HTF_Bias","Structure","Liquidity","EntryCandle","OB/FVG"],
+    "kpis": ["survival","consistency_pass","dd_hits","median_withdrawal_interval","scale_events"]
+  }
+}

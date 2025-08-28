@@ -1,0 +1,179 @@
+{
+  "mode": "COMBO_SB_LM",
+  "assets": [
+    {"symbol": "EURUSD", "enabled": true},
+    {"symbol": "NAS100", "enabled": true},
+    {"symbol": "XAUUSD", "enabled": true}
+  ],
+
+  "sessions": {
+    "timezone": "Exchange/Instrument",
+    "ny_killzone": {"start": "07:00", "end": "10:00", "enabled": true},
+    "lunch_macro": {"start": "11:30", "end": "13:30", "enabled": true},
+    "fri_cutoff": {"time": "13:00", "enabled": true}
+  },
+
+  "news_filter": {
+    "policy": "avoid",
+    "impact": ["high"],
+    "buffer_minutes": 30,
+    "close_exposure_minutes": 10,
+    "source": "calendar_adapter"
+  },
+
+  "commission_model": {
+    "mode": "spread_equivalent"
+  },
+
+  "risk_engine": {
+    "daily_risk_cap": 0.02,
+    "daily_dd_hard_stop": 0.05,
+    "total_dd_hard_stop": 0.10,
+    "risk_split": {"SB": 0.5, "LM": 0.5},
+    "max_concurrent_positions": 3,
+    "per_trade_risk_fraction": "auto",
+    "cooldown_after_dd_hit_minutes": 60,
+    "prop_platform_tracking": "TradeLocker_dashboard"
+  },
+
+  "withdrawals": {
+    "step_usd": 500,
+    "enable_auto_withdraw": true,
+    "track_uptrade_equity": true,
+    "trade_locker_reporting": true
+  },
+
+  "scaling_plan": {
+    "scheme": "sure_leverage",
+    "milestone_fraction_of_allocation": 0.10,
+    "scale_factor": 1.25,
+    "max_scales_per_quarter": 6
+  },
+
+  "partials_and_exits": {
+    "global_breakeven_lock": {"enable": true, "trigger_r_multiple": 1.0},
+    "global_partial_1": {"enable": true, "at_r_multiple": 1.0, "close_fraction": 0.50},
+    "global_partial_2": {"enable": true, "at_r_multiple": 1.5, "close_fraction": 0.25},
+    "final_take_profit": {"enable": true, "at_r_multiple": 2.0},
+    "time_stop_minutes": 120,
+    "session_close_flatten": true
+  },
+
+  "validation_stack": {
+    "htf_bias": {
+      "daily_bias_source": "previous_day_displacement",
+      "require_daily_displacement_in_setup_direction": true
+    },
+    "structure": {
+      "h1_market_structure": "in_trend_or_range_ok",
+      "m15_breaker_change_of_character": {"require": true}
+    },
+    "liquidity_context": {
+      "external_liquidity_targets": ["daily_high", "daily_low", "asian_range_extremes"],
+      "internal_liquidity": ["equal_highs", "equal_lows", "resting_1m_3m_pivot_liquidity"]
+    },
+    "time_price": {
+      "killzone_alignment_required": true,
+      "midnight_open_reference": {"enable": true, "use_displacement_from_midnight": true}
+    }
+  },
+
+  "module_SB": {
+    "entry": {
+      "fvg": {
+        "timeframe": "M1-M5",
+        "min_size_ticks": 2,
+        "max_size_ticks": 20,
+        "must_be_in_displacement_leg": true
+      },
+      "order_block": {
+        "timeframe": "M5-M15",
+        "type": "last_down_for_up || last_up_for_down",
+        "mitigation_rule": "first_touch_only",
+        "invalid_on_full_body_close_through": true
+      },
+      "liquidity_sweep_precondition": true,
+      "displacement_confirmation": {"impulse_body_ratio_min": 0.6}
+    },
+    "filters": {
+      "direction": "with_daily_bias",
+      "avoid_news_window": true,
+      "session": "ny_killzone"
+    },
+    "stops_targets": {
+      "stop_anchor": "beyond_ob_or_fvg",
+      "tp_plan": "partials_and_exits"
+    }
+  },
+
+  "module_LM": {
+    "entry": {
+      "lunch_macro_window": "11:30-13:30",
+      "setup_types": ["mean_reversion_to_midpoint", "continuation_from_midpoint_break"],
+      "reference_levels": ["session_midpoint", "midnight_open", "ib_high_low"],
+      "fvg_or_breaker_confirmation": true
+    },
+    "filters": {
+      "direction": "with_h1_structure",
+      "avoid_news_window": true,
+      "session": "lunch_macro"
+    },
+    "stops_targets": {
+      "stop_anchor": "beyond_reference_level_or_breaker",
+      "tp_plan": "partials_and_exits"
+    }
+  },
+
+  "asset_overrides": {
+    "XAUUSD": {
+      "risk_multiplier": 0.8,
+      "min_fvg_ticks": 5
+    },
+    "NAS100": {
+      "risk_multiplier": 0.9,
+      "session_extension_minutes": 30
+    }
+  },
+
+  "consistency_rule": {
+    "max_single_day_profit_share": 0.25,
+    "auto_scale_down_on_violation": true,
+    "report_daily": true
+  },
+
+  "correlation_guard": {
+    "group_sets": [
+      {"name": "USD_FX", "symbols": ["EURUSD"], "max_open": 1},
+      {"name": "RISK_ON", "symbols": ["NAS100", "XAUUSD"], "max_open": 2}
+    ],
+    "min_time_gap_minutes_same_group": 15
+  },
+
+  "execution": {
+    "platform": "TradeLocker",
+    "lot_rules": {
+      "FX_min_lot": 0.01,
+      "FX_step": 0.01,
+      "XAU_min_lot": 0.10,
+      "NAS_min_lot": 0.10,
+      "rounding_mode": "floor"
+    },
+    "commission_per_lot": {
+      "FX": 6.0,
+      "XAUUSD": 7.0,
+      "NAS100": 8.0
+    },
+    "slippage_model": "trade_locker_live",
+    "max_spread_multiple_of_atr1m": 0.35,
+    "limit_to_market_failover_ms": 600
+  },
+
+  "telemetry": {
+    "log_setups": true,
+    "snapshots": ["HTF_Bias","Structure","Liquidity","EntryCandle","OB/FVG"],
+    "kpis": ["survival","consistency_pass","dd_hits","median_withdrawal_interval","scale_events"],
+    "prop_sync": true,
+    "sync_fields": ["daily_dd","overall_dd","consistency_rule"],
+    "log_to": "TradeLocker_journal"
+  }
+}
